@@ -1,0 +1,17 @@
+# 환경설정 (실서버 정보 포함 — 커밋 금지)
+.env
+
+# 빌드 산출물
+dist/
+frontend/dist/
+frontend/node_modules/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# 데이터
+data/
+*.tar
+*.sha256

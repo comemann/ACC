@@ -1,0 +1,114 @@
+# STT 회의록 변환 서비스 — 전체 스택
+# 기동: docker compose up -d
+# 폐쇄망 배포 시 .env 에서 실서버 URL/SMTP 정보 주입 (.env.example 참조)
+services:
+  web:
+    image: stt-web:latest
+    build: ./frontend
+    ports:
+      - "${WEB_PORT:-8090}:80"
+    depends_on:
+      - api
+    networks:
+      - pycharm_env_default
+    restart: unless-stopped
+
+  api:
+    image: stt-api:latest
+    build: ./backend
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    environment: &app-env
+      DATABASE_URL: postgresql+psycopg2://stt:${POSTGRES_PASSWORD:-stt}@postgres:5432/stt
+      REDIS_URL: redis://redis:6379/0
+      VIBEVOICE_BASE_URL: ${VIBEVOICE_BASE_URL:-http://mock-vibevoice:8002}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://mock-vllm:8000/v1}
+      LLM_MODEL: ${LLM_MODEL:-qwen3.6-35b}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-25}
+      SMTP_FROM: ${SMTP_FROM:-stt-service@example.co.kr}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8090}
+      ALLOWED_EMAIL_DOMAINS: ${ALLOWED_EMAIL_DOMAINS:-}
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+      KEEP_SOURCE_AUDIO: ${KEEP_SOURCE_AUDIO:-false}
+      STT_MAX_CHUNK_SECONDS: ${STT_MAX_CHUNK_SECONDS:-900}
+      TERMS_PATH: /config/terms.yaml
+    volumes:
+      - stt-data:/data
+      - ./config:/config:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - pycharm_env_default
+    restart: unless-stopped
+
+  # GPU 1장 공유 환경 — 워커 1개 고정 (동시성 1, 큐 순차 처리)
+  worker:
+    image: stt-api:latest
+    build: ./backend
+    command: python -m worker.main
+    environment: *app-env
+    volumes:
+      - stt-data:/data
+      - ./config:/config:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - pycharm_env_default
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    networks:
+      - pycharm_env_default
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: stt
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stt}
+      POSTGRES_DB: stt
+    volumes:
+      - stt-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stt"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - pycharm_env_default
+    restart: unless-stopped
+
+  # ── 개발용 mock (실서버 전환 시 VIBEVOICE_BASE_URL/LLM_BASE_URL만 변경, 아래 두 서비스 중지) ──
+  mock-vibevoice:
+    image: stt-mock:latest
+    build: ./mocks
+    command: uvicorn vibevoice_mock:app --host 0.0.0.0 --port 8002
+    networks:
+      - pycharm_env_default
+    restart: unless-stopped
+    profiles: ["dev"]
+
+  mock-vllm:
+    image: stt-mock:latest
+    build: ./mocks
+    command: uvicorn vllm_mock:app --host 0.0.0.0 --port 8000
+    networks:
+      - pycharm_env_default
+    restart: unless-stopped
+    profiles: ["dev"]
+
+volumes:
+  stt-data:
+  stt-pgdata:
+
+networks:
+  # 폐쇄망 서버의 기존 외부 네트워크에 조인 (인프라 제약사항)
+  pycharm_env_default:
+    external: true

@@ -1,0 +1,13 @@
+# 폐쇄망 배포 대비 버전 고정 — 온라인망 이미지 빌드 시점에 pip download 완료
+fastapi==0.115.5
+uvicorn[standard]==0.32.1
+sqlalchemy==2.0.36
+psycopg2-binary==2.9.10
+redis==5.2.0
+rq==2.0.0
+pydantic==2.10.2
+pydantic-settings==2.6.1
+python-multipart==0.0.17
+httpx==0.27.2
+python-docx==1.1.2
+PyYAML==6.0.2
