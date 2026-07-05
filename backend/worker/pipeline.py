@@ -3,7 +3,10 @@
 import logging
 import os
 import shutil
+import subprocess
 from datetime import datetime, timezone
+
+import httpx
 
 from app import storage
 from app.config import settings
@@ -28,6 +31,27 @@ def _update(db, job: Job, **kwargs):
     for k, v in kwargs.items():
         setattr(job, k, v)
     db.commit()
+
+
+def _humanize_error(e: Exception) -> str:
+    """기술적 예외 → 사용자에게 보여줄 한국어 실패 사유.
+
+    상세 원인은 작업 로그(/data/logs/<job_id>.log)에 스택트레이스로 남는다.
+    """
+    if isinstance(e, subprocess.CalledProcessError):
+        cmd = e.cmd[0] if isinstance(e.cmd, (list, tuple)) else str(e.cmd)
+        if "ffmpeg" in cmd or "ffprobe" in cmd:
+            return "음성파일을 해석할 수 없습니다. 파일이 손상되었거나 지원하지 않는 형식입니다."
+        return "오디오 전처리 중 오류가 발생했습니다."
+    if isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout, httpx.HTTPStatusError)):
+        url = str(getattr(getattr(e, "request", None), "url", ""))
+        target = "음성인식(STT)" if settings.vibevoice_base_url.rstrip("/") in url else "요약(LLM)"
+        if isinstance(e, httpx.HTTPStatusError):
+            return f"{target} 서버가 오류를 반환했습니다 (HTTP {e.response.status_code}). 잠시 후 재시도해 주세요."
+        return f"{target} 서버에 연결할 수 없습니다. 잠시 후 재시도해 주세요."
+    if isinstance(e, RuntimeError):
+        return str(e)
+    return f"처리 중 오류가 발생했습니다. ({type(e).__name__})"
 
 
 def run_pipeline(job_id: str):
@@ -81,8 +105,7 @@ def run_pipeline(job_id: str):
             summary_txt_path=paths["summary_txt"], summary_docx_path=paths["summary_docx"],
             finished_at=datetime.now(timezone.utc),
         )
-        mailer.send_done(settings.smtp_host, settings.smtp_port, settings.smtp_from,
-                         job.email, job.job_name, urls)
+        mailer.send_done(job.email, job.job_name, urls)
 
         # 6) 뒷정리 — 중간 산출물 삭제, 원본은 설정에 따라 보관/삭제
         shutil.rmtree(work_dir, ignore_errors=True)
@@ -94,12 +117,11 @@ def run_pipeline(job_id: str):
 
     except Exception as e:  # noqa: BLE001 — 모든 실패를 작업 실패로 기록
         logger.exception("파이프라인 실패: %s", job_id)
-        reason = f"{type(e).__name__}: {e}"
+        reason = _humanize_error(e)
         _update(db, job, status=JobStatus.FAILED, stage=None, error=reason,
                 finished_at=datetime.now(timezone.utc))
         try:
-            mailer.send_failed(settings.smtp_host, settings.smtp_port, settings.smtp_from,
-                               job.email, job.job_name, reason)
+            mailer.send_failed(job.email, job.job_name, reason)
         except Exception:
             logger.exception("실패 통보 메일 발송 중 오류")
     finally:

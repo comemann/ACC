@@ -1,30 +1,42 @@
-// 메인 앱 — 변환요청 / 변환상태 두 화면 탭 전환
-import { useState } from 'react'
-import RequestPage from './pages/RequestPage.jsx'
-import StatusPage from './pages/StatusPage.jsx'
+// 단일 화면: 업로드(상단) → 작업 현황(하단)이 한 흐름으로 이어진다.
+// 진행중 작업이 있으면 5초, 없으면 10초 간격으로 자동 새로고침.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import UploadSection from './components/UploadSection.jsx'
+import JobList from './components/JobList.jsx'
+import { fetchJobs } from './api/client.js'
 
 export default function App() {
-  const [tab, setTab] = useState('request')
+  const [jobs, setJobs] = useState(null) // null = 최초 로딩 전
+  const [loadError, setLoadError] = useState(null)
+  const timerRef = useRef(null)
+
+  const refresh = useCallback(async () => {
+    try {
+      setJobs(await fetchJobs())
+      setLoadError(null)
+    } catch (e) {
+      setLoadError(e.message)
+    }
+  }, [])
+
+  useEffect(() => {
+    refresh()
+  }, [refresh])
+
+  useEffect(() => {
+    const active = (jobs || []).some((j) => j.status === 'QUEUED' || j.status === 'PROCESSING')
+    clearInterval(timerRef.current)
+    timerRef.current = setInterval(refresh, active ? 5000 : 10000)
+    return () => clearInterval(timerRef.current)
+  }, [jobs, refresh])
 
   return (
     <div className="container">
       <header>
-        <h1>STT 회의록 변환 서비스</h1>
-        <p className="subtitle">회의 음성파일을 업로드하면 화자별 전사문과 안건별 요약을 이메일로 보내드립니다.</p>
+        <h1>🎙️ 회의록 변환</h1>
       </header>
-
-      <nav className="tabs">
-        <button className={tab === 'request' ? 'tab active' : 'tab'} onClick={() => setTab('request')}>
-          변환요청
-        </button>
-        <button className={tab === 'status' ? 'tab active' : 'tab'} onClick={() => setTab('status')}>
-          변환상태
-        </button>
-      </nav>
-
-      {tab === 'request'
-        ? <RequestPage onSubmitted={() => setTab('status')} />
-        : <StatusPage />}
+      <UploadSection onSubmitted={refresh} />
+      <JobList jobs={jobs} loadError={loadError} onChanged={refresh} />
     </div>
   )
 }

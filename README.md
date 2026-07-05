@@ -13,7 +13,7 @@
 | `worker` | RQ 워커 — ffmpeg 전처리 → VibeVoice-ASR → qwen 정리·요약 → 산출물 → SMTP |
 | `redis` | 작업큐 |
 | `postgres` | 작업 메타데이터 |
-| `mock-vibevoice` / `mock-vllm` | 개발용 mock (프로필 `dev`) |
+| `mock-vibevoice` / `mock-vllm` / `mock-smtp` | 개발용 mock (프로필 `dev`) |
 
 ## 개발 환경 기동 (mock 사용)
 
@@ -49,8 +49,8 @@ cd frontend && npm install && npm run dev
 ```
 backend/app      FastAPI (업로드/작업/다운로드 API)
 backend/worker   파이프라인 (전처리·STT·LLM·산출물·메일·보관정리)
-frontend/        React/Vite 한국어 UI (변환요청/변환상태)
-mocks/           VibeVoice-ASR·vLLM mock 서버
+frontend/        React/Vite 한국어 UI (단일 화면: 업로드 → 작업 현황)
+mocks/           VibeVoice-ASR·vLLM·SMTP mock 서버
 config/          용어사전 (terms.yaml)
 scripts/         오프라인 빌드/적재 스크립트
 docs/            폐쇄망 이관 체크리스트

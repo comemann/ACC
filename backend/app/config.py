@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     smtp_host: str = ""
     smtp_port: int = 25
     smtp_from: str = "stt-service@example.co.kr"
+    smtp_user: str = ""        # 인증이 필요한 경우만
+    smtp_password: str = ""
+    smtp_starttls: bool = False
 
     # 서비스 외부 노출 URL (이메일 다운로드 링크 생성용)
     public_base_url: str = "http://localhost:8090"

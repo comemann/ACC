@@ -26,6 +26,9 @@ services:
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-25}
       SMTP_FROM: ${SMTP_FROM:-stt-service@example.co.kr}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8090}
       ALLOWED_EMAIL_DOMAINS: ${ALLOWED_EMAIL_DOMAINS:-}
       RETENTION_DAYS: ${RETENTION_DAYS:-30}
@@ -99,6 +102,16 @@ services:
     image: stt-mock:latest
     build: ./mocks
     command: uvicorn vllm_mock:app --host 0.0.0.0 --port 8000
+    networks:
+      - pycharm_env_default
+    restart: unless-stopped
+    profiles: ["dev"]
+
+  # 개발용 SMTP — 수신 메일을 로그로 출력 (.env 에 SMTP_HOST=mock-smtp, SMTP_PORT=1025)
+  mock-smtp:
+    image: stt-mock:latest
+    build: ./mocks
+    command: python smtp_mock.py
     networks:
       - pycharm_env_default
     restart: unless-stopped
